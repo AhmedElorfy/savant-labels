@@ -120,7 +120,7 @@ def batch_note(recs, total_done, total):
             f"- مؤشر مع مرض: {pct(lambda x: x.get('formulaic_index') == 'yes')}%\n"
             f"- سؤال سريري مباشر: {pct(lambda x: x.get('question_type') in CLIN)}%\n"
             f"- مصدر بيانات ثان: {pct(lambda x: bool(x.get('other_data_sources')))}%\n"
-            f"- تستعمل بيانات 2021-2023: {pct(lambda x: (x.get('last_cycle_year') or 0) >= 2023)}%\n"
+            f"- تستعمل بيانات 2021-2023: {pct(lambda x: (int(x.get('last_cycle_year') or 0) if str(x.get('last_cycle_year') or '').isdigit() else 0) >= 2021)}%\n"
             f"- جمل فجوات معرفية منسوخة حرفيا: {sum(len(x.get('gap_sentences') or []) for x in ls)}")
 
 
