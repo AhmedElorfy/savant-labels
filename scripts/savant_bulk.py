@@ -14,8 +14,9 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import savant_label as L  # same label definitions as the validated job
 
-CORPUS = os.environ.get("CORPUS", "nhanes")
-OUT = os.path.join(ROOT, "results", CORPUS)
+QUEUE = [x.split()[0] for x in open(os.path.join(ROOT, "data", "queue.txt")) if x.strip() and not x.startswith("#")]
+CORPUS = os.environ.get("CORPUS", "auto")
+OUT = None  # set in main() once the corpus is known
 API, MODEL = L.API, L.MODEL
 FREE_UNTIL = datetime.fromisoformat(os.environ.get("FREE_UNTIL", "2026-12-12T23:00:00+00:00"))
 MAX_MIN = float(os.environ.get("MAX_MINUTES", "300"))
@@ -39,11 +40,38 @@ for k in ("gap_sentences", "limitation_sentences", "future_sentences"):
 SCHEMA["json_schema"]["name"] = "paper_labels_v2"
 
 
+SURVEY_SYSTEM = L.SYSTEM.replace(
+    'us_nhanes_primary: "yes" if individual-level US NHANES data is a main data source',
+    'us_nhanes_primary: (for this corpus read it as US_PUBLIC_DATA_PRIMARY) "yes" if data from a US national public '
+    'dataset (NHIS = US National Health Interview Survey, BRFSS, MEPS, NHANES, CDC WONDER, NAMCS/NHAMCS, NSDUH, NHATS, '
+    'HRS, SEER) is a main data source').replace(
+    "if the survey is another country's (e.g. Korea's KNHANES)",
+    "if the survey is another country's (e.g. Korea's KNHANES or Korea's National Health Insurance Service)").replace(
+    "every data source other than US NHANES", "every data source other than the US national datasets listed in surveys_used")
+SURVEY_EXTRA = """
+surveys_used: list every US national dataset analysed, using only: NHIS, BRFSS, MEPS, NHANES, CDC_WONDER, NAMCS_NHAMCS, NSDUH, NHATS, HRS, SEER, other_US_data; empty list if none."""
+
+
+def system_for(corpus):
+    return (L.SYSTEM + EXTRA) if corpus == "nhanes" else (SURVEY_SYSTEM + EXTRA + SURVEY_EXTRA)
+
+
+def schema_for(corpus):
+    if corpus == "nhanes":
+        return SCHEMA
+    sc = json.loads(json.dumps(SCHEMA)); ss = sc["json_schema"]["schema"]
+    ss["properties"]["surveys_used"] = {"type": "array", "items": {"type": "string",
+                                        "enum": ["NHIS", "BRFSS", "MEPS", "NHANES", "CDC_WONDER", "NAMCS_NHAMCS",
+                                                 "NSDUH", "NHATS", "HRS", "SEER", "other_US_data"]}}
+    ss["required"].append("surveys_used"); sc["json_schema"]["name"] = "paper_labels_surveys_v1"
+    return sc
+
+
 def build(p):
     return {"model": MODEL,
-            "messages": [{"role": "system", "content": L.SYSTEM + EXTRA},
+            "messages": [{"role": "system", "content": system_for(CORPUS)},
                          {"role": "user", "content": "Title: " + p["title"] + "\nAbstract: " + (p["abstract"] or "(no abstract)")}],
-            "response_format": SCHEMA}
+            "response_format": schema_for(CORPUS)}
 
 
 def norm_ws(x):
@@ -79,7 +107,7 @@ def corpus():
         if r.get("abstract") and (r["pmid"] not in skip or r["pmid"] in recheck):
             r["sjr_quartile"] = r.get("sjr_quartile")
             out.append(r)
-    if os.environ.get("ORDER") == "oldest":
+    if CORPUS == "nhanes" and os.environ.get("ORDER") == "oldest":
         out.reverse()  # the private-repo run went newest-first; going oldest-first avoids overlap
     out.sort(key=lambda r: r["pmid"] not in recheck)  # stable: re-check papers first
     return out
@@ -87,7 +115,7 @@ def corpus():
 
 def done_pmids():
     d = set()
-    for f in glob.glob(os.path.join(OUT, "part-*.jsonl.gz")):
+    for f in glob.glob(os.path.join(OUT or "/nonexistent", "part-*.jsonl.gz")):
         for l in gzip.open(f, "rt"):
             r = json.loads(l)
             if r.get("labels"):  # a saved answer with no parsable labels is retried, not counted as done
@@ -116,7 +144,7 @@ def batch_note(recs, total_done, total):
     us = [x for x in ls if x.get("us_nhanes_primary") == "yes"]
     n = max(1, len(us))
     pct = lambda f: round(100 * sum(1 for x in us if f(x)) / n)
-    return ("Savant (تصنيف فقط)\n"
+    return ("Savant (تصنيف فقط)\n" + CORPUS + "\n"
             f"تم: {total_done} من {total}\n"
             f"آخر {len(recs)} ورقة، منها {len(us)} تحليل للمسح الأمريكي:\n"
             f"- مؤشر مع مرض: {pct(lambda x: x.get('formulaic_index') == 'yes')}%\n"
@@ -130,9 +158,32 @@ class Stop(Exception):
     pass
 
 
+def pick():
+    """First corpus in data/queue.txt whose file exists and that still has unlabelled papers."""
+    global CORPUS, OUT
+    names = QUEUE if CORPUS == "auto" else [CORPUS] + QUEUE  # a finished named corpus falls through to the queue
+    for c in names:
+        if not os.path.exists(os.path.join(ROOT, "data", c + "_corpus.jsonl.gz")):
+            print("corpus file not ready:", c); continue
+        CORPUS, OUT = c, os.path.join(ROOT, "results", c)
+        ps = corpus()
+        d = done_pmids()
+        if any(p["pmid"] not in d for p in ps):
+            return ps
+        print("corpus done:", c)
+    return None
+
+
+def last_run(**kw):
+    json.dump(kw, open(os.path.join(ROOT, "results", "last_run.json"), "w"))
+
+
 def main():
+    os.makedirs(os.path.join(ROOT, "results"), exist_ok=True)
+    ps = pick()
+    if ps is None:
+        print("nothing left to label"); last_run(corpus="", stop_reason="all corpora done", more_work=False); return
     os.makedirs(OUT, exist_ok=True)
-    ps = corpus()
     if os.environ.get("MODE") == "ping":
         key = os.environ.get("SUBQ_API_KEY", "").strip()
         print("key present:", bool(key))
@@ -229,6 +280,9 @@ def main():
     with open(os.path.join(OUT, "progress.jsonl"), "a", encoding="utf-8") as f:
         f.write(json.dumps(prog) + "\n")
     print(prog)
+    more = (state["stop"] == "time budget for this run") or (prog["stop_reason"] in ("finished", "queue empty") and CORPUS != QUEUE[-1]) \
+        or (state["n"] > 0 and prog["done_total"] < prog["corpus"] and not state["stop"])
+    last_run(corpus=CORPUS, stop_reason=prog["stop_reason"], more_work=bool(more))
     if state["stop"].startswith("possible charge"):
         open(stopf, "w").write(state["stop"] + "\n")
     telegram(f"Savant: انتهى هذا التشغيل. المجموع {prog['done_total']} من {prog['corpus']}. السبب: {prog['stop_reason']}")

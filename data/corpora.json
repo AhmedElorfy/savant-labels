@@ -1,0 +1,10 @@
+{"_note": "Corpora labelled after NHANES, in this order. Full names in title/abstract only (bare acronyms clash). Each corpus skips PMIDs already in NHANES or an earlier corpus.",
+ "corpora": [
+  {"name": "surveys", "label": "NHIS, BRFSS, MEPS",
+   "query": "(\"National Health Interview Survey\"[tiab] OR \"Behavioral Risk Factor Surveillance System\"[tiab] OR \"Behavioral Risk Factor Surveillance Survey\"[tiab] OR \"Medical Expenditure Panel Survey\"[tiab])"},
+  {"name": "cdc_public", "label": "CDC WONDER, NAMCS/NHAMCS, NSDUH, NHATS, HRS",
+   "query": "(\"CDC WONDER\"[tiab] OR \"Wide-ranging Online Data for Epidemiologic Research\"[tiab] OR \"National Ambulatory Medical Care Survey\"[tiab] OR \"National Hospital Ambulatory Medical Care Survey\"[tiab] OR \"National Survey on Drug Use and Health\"[tiab] OR \"National Health and Aging Trends Study\"[tiab] OR \"Health and Retirement Study\"[tiab])"},
+  {"name": "seer", "label": "SEER cancer registry",
+   "query": "(\"Surveillance, Epidemiology, and End Results\"[tiab] OR \"Surveillance Epidemiology and End Results\"[tiab])"}
+ ],
+ "filters": "AND hasabstract AND english[la]"}
