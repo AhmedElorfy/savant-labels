@@ -1,0 +1,19 @@
+name: Telegram test (one message, no SubQ call)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/telegram-test.yml]
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - env:
+          TOK: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          [ -z "$TOK" ] && { echo "token missing"; exit 1; }
+          [ -z "$CHAT" ] && { echo "chat id missing"; exit 1; }
+          R=$(curl -s -o /dev/null -w "%{http_code}" --data-urlencode "chat_id=$CHAT" --data-urlencode "text=Savant: اختبار تنبيهات المستودع العام نجح" "https://api.telegram.org/bot$TOK/sendMessage")
+          echo "telegram http $R"; [ "$R" = "200" ]
