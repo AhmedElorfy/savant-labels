@@ -51,7 +51,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           MODE: ${{ steps.m.outputs.mode == 'ping' && 'ping' || 'real' }}
           CORPUS: ${{ steps.m.outputs.corpus }}
-          THREADS: "32"
+          THREADS: "12"
           MAX_MINUTES: "330"
           FREE_UNTIL: "2026-12-12T23:00:00+00:00"
           NOT_BEFORE: "2026-12-08T08:20:00+00:00"
