@@ -17,6 +17,7 @@ on:
     - cron: "17 * * * *"   # hourly; if a run is active the next one waits (one pending at most)
 permissions:
   contents: write
+  actions: write
 concurrency:
   group: label
   cancel-in-progress: false
@@ -65,3 +66,18 @@ jobs:
           git add results || true
           git diff --cached --quiet || git commit -m "Labels $(date -u +%F-%H%M) [skip ci]"
           git pull --rebase -q origin main && git push -q origin HEAD:main
+      - name: Start the next run (self-chaining; the hourly schedule did not fire)
+        if: steps.m.outputs.mode == 'run' && success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          P=results/${{ steps.m.outputs.corpus }}/progress.jsonl
+          [ -f results/STOP ] && { echo "STOP file: not chaining"; exit 0; }
+          [ "$(date -u +%s)" -ge "$(date -u -d 2026-12-12T23:00:00Z +%s)" ] && { echo "free period over"; exit 0; }
+          R=$(tail -1 "$P" | python3 -c "import json,sys; print(json.load(sys.stdin)['stop_reason'])")
+          echo "last stop reason: $R"
+          if [ "$R" = "time budget for this run" ]; then
+            curl -s -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${{ github.repository }}/actions/workflows/label.yml/dispatches" \
+              -d '{"ref":"main","inputs":{"mode":"run","corpus":"${{ steps.m.outputs.corpus }}"}}' && echo "next run requested"
+          fi
