@@ -89,7 +89,9 @@ def done_pmids():
     d = set()
     for f in glob.glob(os.path.join(OUT, "part-*.jsonl.gz")):
         for l in gzip.open(f, "rt"):
-            d.add(json.loads(l)["pmid"])
+            r = json.loads(l)
+            if r.get("labels"):  # a saved answer with no parsable labels is retried, not counted as done
+                d.add(r["pmid"])
     return d
 
 
@@ -162,7 +164,7 @@ def main():
     todo = [p for p in ps if p["pmid"] not in done]
     print("corpus", len(ps), "already done", len(done), "to do", len(todo), flush=True)
     t_start, lock = time.time(), threading.Lock()
-    buf, state = [], {"stop": "", "n": 0, "tin": 0, "tout": 0, "err": 0}
+    buf, state = [], {"stop": "", "n": 0, "tin": 0, "tout": 0, "err": 0, "codes": {}}
     part_no = [len(glob.glob(os.path.join(OUT, "part-*.jsonl.gz")))]
     base_done = len(done)
 
@@ -193,18 +195,22 @@ def main():
                 if e.code == 402 or (e.code in (401, 403, 429) and PAY.search(msg) and "rate" not in msg.lower()):
                     state["stop"] = f"possible charge/credit limit: HTTP {e.code} {msg[:120]}"; return
                 if e.code in (429, 500, 502, 503, 504): time.sleep(15 * (t + 1)); continue
-                with lock: state["err"] += 1
+                with lock:
+                    state["err"] += 1; state["codes"][str(e.code)] = state["codes"].get(str(e.code), 0) + 1
                 return
             except Exception:
                 time.sleep(15 * (t + 1))
         else:
-            with lock: state["err"] += 1
+            with lock: state["err"] += 1; state["codes"]["retries_used_up"] = state["codes"].get("retries_used_up", 0) + 1
             return
         u = r.get("usage") or {}
         a = L_parse(r)
+        if not a:  # unparsable answer: leave it for the next run instead of saving an empty label
+            with lock: state["err"] += 1; state["codes"]["unparsable"] = state["codes"].get("unparsable", 0) + 1
+            return
         rec = {"pmid": p["pmid"], "sjr_quartile": p["sjr_quartile"], "entry_date": p["entry_date"],
                "journal": p["journal"], "usage": {"in": u.get("prompt_tokens", 0), "out": u.get("completion_tokens", 0)},
-               "labels": verify(a, p["title"] + " " + p["abstract"]) if a else None}
+               "labels": verify(a, p["title"] + " " + p["abstract"])}
         with lock:
             buf.append(rec); state["n"] += 1; state["tin"] += rec["usage"]["in"]; state["tout"] += rec["usage"]["out"]
             if len(buf) >= PART:
@@ -217,7 +223,7 @@ def main():
         list(ex.map(one, todo))
     flush()
     prog = {"time_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"), "corpus": len(ps),
-            "done_total": len(done_pmids()), "this_run": state["n"], "errors": state["err"],
+            "done_total": len(done_pmids()), "this_run": state["n"], "errors": state["err"], "error_codes": state["codes"],
             "stop_reason": state["stop"] or ("finished" if len(done_pmids()) >= len(ps) else "queue empty"),
             "tokens_in": state["tin"], "tokens_out": state["tout"]}
     with open(os.path.join(OUT, "progress.jsonl"), "a", encoding="utf-8") as f:
