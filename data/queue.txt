@@ -1,0 +1,3 @@
+# Corpora labelled in this order (CORPUS=auto). One name per line; file data/<name>_corpus.jsonl.gz
+nhanes
+surveys

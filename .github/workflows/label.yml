@@ -9,7 +9,7 @@ on:
         description: "ping | dry | run"
         default: "ping"
       corpus:
-        default: "nhanes"
+        default: "auto"
   push:
     branches: [main]
     paths: [start.txt]
@@ -34,10 +34,10 @@ jobs:
         id: m
         run: |
           M="${{ github.event.inputs.mode }}"; C="${{ github.event.inputs.corpus }}"
-          [ "${{ github.event_name }}" = "schedule" ] && M=run
+          [ "${{ github.event_name }}" = "schedule" ] && { M=run; C=auto; }
           [ -z "$M" ] && M=$(head -1 start.txt | awk '{print $1}')
           [ -z "$C" ] && C=$(head -1 start.txt | awk '{print $2}')
-          [ -z "$C" ] && C=nhanes
+          [ -z "$C" ] && C=auto
           case "$M" in ping|dry|run) ;; *) echo "bad mode"; exit 1;; esac
           echo "mode=$M" >> "$GITHUB_OUTPUT"; echo "corpus=$C" >> "$GITHUB_OUTPUT"
       - name: Dry (no key)
@@ -66,18 +66,18 @@ jobs:
           git add results || true
           git diff --cached --quiet || git commit -m "Labels $(date -u +%F-%H%M) [skip ci]"
           git pull --rebase -q origin main && git push -q origin HEAD:main
-      - name: Start the next run (self-chaining; the hourly schedule did not fire)
+      - name: Start the next run (self-chaining; the hourly schedule is unreliable)
         if: steps.m.outputs.mode == 'run' && success()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          P=results/${{ steps.m.outputs.corpus }}/progress.jsonl
           [ -f results/STOP ] && { echo "STOP file: not chaining"; exit 0; }
           [ "$(date -u +%s)" -ge "$(date -u -d 2026-12-12T23:00:00Z +%s)" ] && { echo "free period over"; exit 0; }
-          R=$(tail -1 "$P" | python3 -c "import json,sys; print(json.load(sys.stdin)['stop_reason'])")
-          echo "last stop reason: $R"
-          if [ "$R" = "time budget for this run" ]; then
+          [ -f results/last_run.json ] || { echo "no last_run.json"; exit 0; }
+          cat results/last_run.json
+          MORE=$(python3 -c "import json; print(json.load(open('results/last_run.json')).get('more_work', False))")
+          if [ "$MORE" = "True" ]; then
             curl -s -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
               "https://api.github.com/repos/${{ github.repository }}/actions/workflows/label.yml/dispatches" \
-              -d '{"ref":"main","inputs":{"mode":"run","corpus":"${{ steps.m.outputs.corpus }}"}}' && echo "next run requested"
+              -d '{"ref":"main","inputs":{"mode":"run","corpus":"auto"}}' && echo "next run requested"
           fi
