@@ -42,13 +42,14 @@ SCHEMA["json_schema"]["name"] = "paper_labels_v2"
 
 SURVEY_SYSTEM = L.SYSTEM.replace(
     'us_nhanes_primary: "yes" if individual-level US NHANES data is a main data source',
-    'us_nhanes_primary: (for this corpus read it as US_SURVEY_PRIMARY) "yes" if individual-level data from a US national '
-    'survey (NHIS = US National Health Interview Survey, BRFSS, MEPS, or NHANES) is a main data source').replace(
+    'us_nhanes_primary: (for this corpus read it as US_PUBLIC_DATA_PRIMARY) "yes" if data from a US national public '
+    'dataset (NHIS = US National Health Interview Survey, BRFSS, MEPS, NHANES, CDC WONDER, NAMCS/NHAMCS, NSDUH, NHATS, '
+    'HRS, SEER) is a main data source').replace(
     "if the survey is another country's (e.g. Korea's KNHANES)",
     "if the survey is another country's (e.g. Korea's KNHANES or Korea's National Health Insurance Service)").replace(
-    "every data source other than US NHANES", "every data source other than the US national surveys (NHIS, BRFSS, MEPS, NHANES)")
+    "every data source other than US NHANES", "every data source other than the US national datasets listed in surveys_used")
 SURVEY_EXTRA = """
-surveys_used: list every US national survey whose individual-level data are analysed, using only: NHIS, BRFSS, MEPS, NHANES, other_US_survey; empty list if none."""
+surveys_used: list every US national dataset analysed, using only: NHIS, BRFSS, MEPS, NHANES, CDC_WONDER, NAMCS_NHAMCS, NSDUH, NHATS, HRS, SEER, other_US_data; empty list if none."""
 
 
 def system_for(corpus):
@@ -60,7 +61,8 @@ def schema_for(corpus):
         return SCHEMA
     sc = json.loads(json.dumps(SCHEMA)); ss = sc["json_schema"]["schema"]
     ss["properties"]["surveys_used"] = {"type": "array", "items": {"type": "string",
-                                        "enum": ["NHIS", "BRFSS", "MEPS", "NHANES", "other_US_survey"]}}
+                                        "enum": ["NHIS", "BRFSS", "MEPS", "NHANES", "CDC_WONDER", "NAMCS_NHAMCS",
+                                                 "NSDUH", "NHATS", "HRS", "SEER", "other_US_data"]}}
     ss["required"].append("surveys_used"); sc["json_schema"]["name"] = "paper_labels_surveys_v1"
     return sc
 

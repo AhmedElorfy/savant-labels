@@ -7,11 +7,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EU = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/"
-NAME = os.environ.get("NAME", "surveys")
-QUERY = os.environ.get("QUERY") or (
-    '("National Health Interview Survey"[tiab] OR "Behavioral Risk Factor Surveillance System"[tiab] OR '
-    '"Behavioral Risk Factor Surveillance Survey"[tiab] OR "Medical Expenditure Panel Survey"[tiab]) '
-    'AND hasabstract AND english[la]')
+CFG = json.load(open(os.path.join(ROOT, "data", "corpora.json")))
 TOOL = "savant-labels-corpus"
 
 
@@ -25,33 +21,55 @@ def get(url, data=None):
     raise SystemExit("PubMed unreachable")
 
 
+def seen_pmids(names):
+    s = set()
+    for c in names:
+        f = os.path.join(ROOT, "data", c + "_corpus.jsonl.gz")
+        if os.path.exists(f):
+            for l in gzip.open(f, "rt"):
+                s.add(json.loads(l)["pmid"])
+    return s
+
+
 def main():
-    nh = set()
-    for l in gzip.open(os.path.join(ROOT, "data", "nhanes_corpus.jsonl.gz"), "rt"):
-        nh.add(json.loads(l)["pmid"])
-    q = urllib.parse.urlencode({"db": "pubmed", "term": QUERY, "usehistory": "y", "retmax": 0, "retmode": "json", "tool": TOOL})
-    r = json.loads(get(EU + "esearch.fcgi?" + q))["esearchresult"]
-    n, we, qk = int(r["count"]), r["webenv"], r["querykey"]
-    print("PubMed count", n, flush=True)
+    names = ["nhanes"]
+    for c in CFG["corpora"]:
+        if os.path.exists(os.path.join(ROOT, "data", c["name"] + "_corpus.jsonl.gz")):
+            print("already fetched:", c["name"]); names.append(c["name"]); continue
+        fetch(c["name"], c["query"] + " " + CFG["filters"], seen_pmids(names))
+        names.append(c["name"])
+
+
+def fetch(NAME, QUERY, nh):
+    """One search per publication year: PubMed only serves the first 10,000 records of a search."""
     out = {}
-    for start in range(0, n, 200):
-        d = urllib.parse.urlencode({"db": "pubmed", "WebEnv": we, "query_key": qk, "retstart": start, "retmax": 200,
-                                    "retmode": "xml", "tool": TOOL}).encode()
-        root = ET.fromstring(get(EU + "efetch.fcgi", d))
-        for a in root.iter("PubmedArticle"):
-            pmid = a.findtext(".//PMID")
-            title = "".join(a.find(".//ArticleTitle").itertext()) if a.find(".//ArticleTitle") is not None else ""
-            abst = " ".join("".join(x.itertext()) for x in a.findall(".//Abstract/AbstractText"))
-            dt = a.find(".//PubMedPubDate[@PubStatus='entrez']") or a.find(".//PubMedPubDate[@PubStatus='pubmed']")
-            date = "-".join((dt.findtext(k) or "01").zfill(2) for k in ("Year", "Month", "Day")) if dt is not None else ""
-            if pmid and abst and pmid not in nh:
-                out[pmid] = {"pmid": pmid, "title": title, "abstract": abst, "journal": a.findtext(".//Journal/Title") or "",
-                             "entry_date": date, "sjr_quartile": None}
-        print(start + 200, "of", n, "kept", len(out), flush=True)
+    for yr in range(1980, 2027):
+        term = "(%s) AND %d[dp]" % (QUERY, yr)
+        q = urllib.parse.urlencode({"db": "pubmed", "term": term, "usehistory": "y", "retmax": 0, "retmode": "json", "tool": TOOL})
+        r = json.loads(get(EU + "esearch.fcgi?" + q))["esearchresult"]
+        n, we, qk = int(r["count"]), r.get("webenv"), r.get("querykey")
+        if n > 9999:
+            print("WARNING", NAME, yr, "has", n, "records; only the first 9,999 are fetched", flush=True)
+        for start in range(0, min(n, 9999), 200):
+            d = urllib.parse.urlencode({"db": "pubmed", "WebEnv": we, "query_key": qk, "retstart": start, "retmax": 200,
+                                        "retmode": "xml", "tool": TOOL}).encode()
+            root = ET.fromstring(get(EU + "efetch.fcgi", d))
+            for a in root.iter("PubmedArticle"):
+                pmid = a.findtext(".//PMID")
+                t = a.find(".//ArticleTitle")
+                title = "".join(t.itertext()) if t is not None else ""
+                abst = " ".join("".join(x.itertext()) for x in a.findall(".//Abstract/AbstractText"))
+                dt = a.find(".//PubMedPubDate[@PubStatus='entrez']")
+                if dt is None: dt = a.find(".//PubMedPubDate[@PubStatus='pubmed']")
+                date = "-".join((dt.findtext(k) or "01").zfill(2) for k in ("Year", "Month", "Day")) if dt is not None else ""
+                if pmid and abst and pmid not in nh and pmid not in out:
+                    out[pmid] = {"pmid": pmid, "title": title, "abstract": abst, "journal": a.findtext(".//Journal/Title") or "",
+                                 "entry_date": date, "sjr_quartile": None}
+        if n: print(NAME, yr, "found", n, "kept so far", len(out), flush=True)
     rows = sorted(out.values(), key=lambda x: x["entry_date"], reverse=True)
     with gzip.open(os.path.join(ROOT, "data", NAME + "_corpus.jsonl.gz"), "wt", encoding="utf-8") as f:
         for x in rows: f.write(json.dumps(x, ensure_ascii=False) + "\n")
-    print("saved", len(rows), "skipped as already in NHANES corpus:", sum(1 for p in nh if p in out))
+    print("saved", NAME, len(rows), flush=True)
 
 
 if __name__ == "__main__":
