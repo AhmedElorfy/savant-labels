@@ -1,0 +1,62 @@
+name: Savant labeling (public abstracts only)
+# Labels published PubMed abstracts with subq-savant-1.4. Savant labels and copies text; it decides nothing.
+# Started by hand: Actions tab -> Run workflow, or by editing start.txt (first line = ping | dry | run).
+# Stops on its own at FREE_UNTIL, on any payment/credit error, or after MAX_MINUTES.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "ping | dry | run"
+        default: "ping"
+      corpus:
+        default: "nhanes"
+  push:
+    branches: [main]
+    paths: [start.txt]
+permissions:
+  contents: write
+concurrency:
+  group: label
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Mode
+        id: m
+        run: |
+          M="${{ github.event.inputs.mode }}"; C="${{ github.event.inputs.corpus }}"
+          [ -z "$M" ] && M=$(head -1 start.txt | awk '{print $1}')
+          [ -z "$C" ] && C=$(head -1 start.txt | awk '{print $2}')
+          [ -z "$C" ] && C=nhanes
+          case "$M" in ping|dry|run) ;; *) echo "bad mode"; exit 1;; esac
+          echo "mode=$M" >> "$GITHUB_OUTPUT"; echo "corpus=$C" >> "$GITHUB_OUTPUT"
+      - name: Dry (no key)
+        if: steps.m.outputs.mode == 'dry'
+        env: {MODE: dry, CORPUS: "${{ steps.m.outputs.corpus }}"}
+        run: python -u scripts/savant_bulk.py
+      - name: Ping or run
+        if: steps.m.outputs.mode != 'dry'
+        env:
+          SUBQ_API_KEY: ${{ secrets.SUBQ_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          MODE: ${{ steps.m.outputs.mode == 'ping' && 'ping' || 'real' }}
+          CORPUS: ${{ steps.m.outputs.corpus }}
+          THREADS: "32"
+          MAX_MINUTES: "330"
+          FREE_UNTIL: "2026-12-12T23:00:00+00:00"
+        run: python -u scripts/savant_bulk.py
+      - name: Save
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add results || true
+          git diff --cached --quiet || git commit -m "Labels $(date -u +%F-%H%M) [skip ci]"
+          git pull --rebase -q origin main && git push -q origin HEAD:main
