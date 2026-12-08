@@ -1,10 +1,26 @@
-{"_note": "Corpora labelled after NHANES, in this order. Full names in title/abstract only (bare acronyms clash). Each corpus skips PMIDs already in NHANES or an earlier corpus.",
+{
+ "_note": "Corpora labelled after NHANES, in this order. Full names in title/abstract only (bare acronyms clash). Each corpus skips PMIDs already in NHANES or an earlier corpus.",
  "corpora": [
-  {"name": "surveys", "label": "NHIS, BRFSS, MEPS",
-   "query": "(\"National Health Interview Survey\"[tiab] OR \"Behavioral Risk Factor Surveillance System\"[tiab] OR \"Behavioral Risk Factor Surveillance Survey\"[tiab] OR \"Medical Expenditure Panel Survey\"[tiab])"},
-  {"name": "cdc_public", "label": "CDC WONDER, NAMCS/NHAMCS, NSDUH, NHATS, HRS",
-   "query": "(\"CDC WONDER\"[tiab] OR \"Wide-ranging Online Data for Epidemiologic Research\"[tiab] OR \"National Ambulatory Medical Care Survey\"[tiab] OR \"National Hospital Ambulatory Medical Care Survey\"[tiab] OR \"National Survey on Drug Use and Health\"[tiab] OR \"National Health and Aging Trends Study\"[tiab] OR \"Health and Retirement Study\"[tiab])"},
-  {"name": "seer", "label": "SEER cancer registry",
-   "query": "(\"Surveillance, Epidemiology, and End Results\"[tiab] OR \"Surveillance Epidemiology and End Results\"[tiab])"}
+  {
+   "name": "surveys",
+   "label": "NHIS, BRFSS, MEPS",
+   "query": "(\"National Health Interview Survey\"[tiab] OR \"Behavioral Risk Factor Surveillance System\"[tiab] OR \"Behavioral Risk Factor Surveillance Survey\"[tiab] OR \"Medical Expenditure Panel Survey\"[tiab])"
+  },
+  {
+   "name": "cdc_public",
+   "label": "CDC WONDER, NAMCS/NHAMCS, NSDUH, NHATS, HRS",
+   "query": "(\"CDC WONDER\"[tiab] OR \"Wide-ranging Online Data for Epidemiologic Research\"[tiab] OR \"National Ambulatory Medical Care Survey\"[tiab] OR \"National Hospital Ambulatory Medical Care Survey\"[tiab] OR \"National Survey on Drug Use and Health\"[tiab] OR \"National Health and Aging Trends Study\"[tiab] OR \"Health and Retirement Study\"[tiab])"
+  },
+  {
+   "name": "other_us",
+   "label": "acronym-only papers of the same datasets + USRDS, All of Us, MCBS, NVSS",
+   "query": "(BRFSS[tiab] OR NSDUH[tiab] OR NHAMCS[tiab] OR NAMCS[tiab] OR NHATS[tiab] OR \"United States Renal Data System\"[tiab] OR USRDS[tiab] OR \"All of Us Research\"[tiab] OR \"Medicare Current Beneficiary Survey\"[tiab] OR \"National Vital Statistics System\"[tiab] OR (MEPS[tiab] AND expenditure*[tiab]) OR (NHIS[tiab] AND (\"United States\"[tiab] OR US[tiab] OR American*[tiab])))"
+  },
+  {
+   "name": "seer",
+   "label": "SEER cancer registry",
+   "query": "(\"Surveillance, Epidemiology, and End Results\"[tiab] OR \"Surveillance Epidemiology and End Results\"[tiab])"
+  }
  ],
- "filters": "AND hasabstract AND english[la]"}
+ "filters": "AND hasabstract AND english[la]"
+}
