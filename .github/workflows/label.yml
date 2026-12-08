@@ -13,6 +13,8 @@ on:
   push:
     branches: [main]
     paths: [start.txt]
+  schedule:
+    - cron: "17 * * * *"   # hourly; if a run is active the next one waits (one pending at most)
 permissions:
   contents: write
 concurrency:
@@ -31,6 +33,7 @@ jobs:
         id: m
         run: |
           M="${{ github.event.inputs.mode }}"; C="${{ github.event.inputs.corpus }}"
+          [ "${{ github.event_name }}" = "schedule" ] && M=run
           [ -z "$M" ] && M=$(head -1 start.txt | awk '{print $1}')
           [ -z "$C" ] && C=$(head -1 start.txt | awk '{print $2}')
           [ -z "$C" ] && C=nhanes
@@ -51,6 +54,8 @@ jobs:
           THREADS: "32"
           MAX_MINUTES: "330"
           FREE_UNTIL: "2026-12-12T23:00:00+00:00"
+          NOT_BEFORE: "2026-12-08T08:20:00+00:00"
+          ORDER: oldest
         run: python -u scripts/savant_bulk.py
       - name: Save
         if: always()

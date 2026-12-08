@@ -79,7 +79,9 @@ def corpus():
         if r.get("abstract") and (r["pmid"] not in skip or r["pmid"] in recheck):
             r["sjr_quartile"] = r.get("sjr_quartile")
             out.append(r)
-    out.sort(key=lambda r: r["pmid"] not in recheck)  # stable: re-check papers first, then newest first
+    if os.environ.get("ORDER") == "oldest":
+        out.reverse()  # the private-repo run went newest-first; going oldest-first avoids overlap
+    out.sort(key=lambda r: r["pmid"] not in recheck)  # stable: re-check papers first
     return out
 
 
@@ -147,6 +149,14 @@ def main():
             "# Bulk labeling: exact request for one paper (dry run, nothing sent)\n\n```json\n" +
             json.dumps(build(ps[0]), ensure_ascii=False, indent=1) + "\n```\n")
         print("corpus", len(ps)); return
+    stopf = os.path.join(ROOT, "results", "STOP")
+    if os.path.exists(stopf):
+        print("STOP file present:", open(stopf).read()); return
+    nb = os.environ.get("NOT_BEFORE")
+    if nb and datetime.now(timezone.utc) < datetime.fromisoformat(nb):
+        print("not before", nb); return
+    if datetime.now(timezone.utc) >= FREE_UNTIL:
+        print("free period over"); return
     key = os.environ["SUBQ_API_KEY"].strip()
     done = done_pmids()
     todo = [p for p in ps if p["pmid"] not in done]
@@ -213,6 +223,8 @@ def main():
     with open(os.path.join(OUT, "progress.jsonl"), "a", encoding="utf-8") as f:
         f.write(json.dumps(prog) + "\n")
     print(prog)
+    if state["stop"].startswith("possible charge"):
+        open(stopf, "w").write(state["stop"] + "\n")
     telegram(f"Savant: انتهى هذا التشغيل. المجموع {prog['done_total']} من {prog['corpus']}. السبب: {prog['stop_reason']}")
 
 
