@@ -1,3 +1,4 @@
 {"time_utc": "2026-12-08T13:57:38+00:00", "corpus": 31059, "done_total": 7127, "this_run": 7127, "errors": 115, "stop_reason": "time budget for this run", "tokens_in": 10135124, "tokens_out": 18092153}
 {"time_utc": "2026-12-08T19:39:51+00:00", "corpus": 28741, "done_total": 13220, "this_run": 6093, "errors": 117, "stop_reason": "time budget for this run", "tokens_in": 8764316, "tokens_out": 15049175}
 {"time_utc": "2026-12-09T01:11:16+00:00", "corpus": 28741, "done_total": 19395, "this_run": 6175, "errors": 114, "stop_reason": "time budget for this run", "tokens_in": 8981855, "tokens_out": 14686622}
+{"time_utc": "2026-12-09T06:43:33+00:00", "corpus": 28741, "done_total": 25605, "this_run": 6261, "errors": 118, "error_codes": {"retries_used_up": 109, "unparsable": 9}, "stop_reason": "time budget for this run", "tokens_in": 9188742, "tokens_out": 14965898}
