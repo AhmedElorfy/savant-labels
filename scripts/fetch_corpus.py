@@ -36,8 +36,43 @@ def main():
     for c in CFG["corpora"]:
         if os.path.exists(os.path.join(ROOT, "data", c["name"] + "_corpus.jsonl.gz")):
             print("already fetched:", c["name"]); names.append(c["name"]); continue
-        fetch(c["name"], c["query"] + " " + CFG["filters"], seen_pmids(names))
+        if c.get("pmids_file"):
+            fetch_ids(c["name"], open(os.path.join(ROOT, c["pmids_file"])).read().split(), seen_pmids(names))
+        else:
+            fetch(c["name"], c["query"] + " " + CFG["filters"], seen_pmids(names))
         names.append(c["name"])
+
+
+def parse(xml, nh, out):
+    root = ET.fromstring(xml)
+    for a in root.iter("PubmedArticle"):
+        pmid = a.findtext(".//PMID")
+        t = a.find(".//ArticleTitle")
+        title = "".join(t.itertext()) if t is not None else ""
+        abst = " ".join("".join(x.itertext()) for x in a.findall(".//Abstract/AbstractText"))
+        dt = a.find(".//PubMedPubDate[@PubStatus='entrez']")
+        if dt is None: dt = a.find(".//PubMedPubDate[@PubStatus='pubmed']")
+        date = "-".join((dt.findtext(k) or "01").zfill(2) for k in ("Year", "Month", "Day")) if dt is not None else ""
+        if pmid and abst and pmid not in nh and pmid not in out:
+            out[pmid] = {"pmid": pmid, "title": title, "abstract": abst, "journal": a.findtext(".//Journal/Title") or "",
+                         "entry_date": date, "sjr_quartile": None}
+
+
+def save(NAME, out):
+    rows = sorted(out.values(), key=lambda x: x["entry_date"], reverse=True)
+    with gzip.open(os.path.join(ROOT, "data", NAME + "_corpus.jsonl.gz"), "wt", encoding="utf-8") as f:
+        for x in rows: f.write(json.dumps(x, ensure_ascii=False) + "\n")
+    print("saved", NAME, len(rows), flush=True)
+
+
+def fetch_ids(NAME, ids, nh):
+    out = {}
+    ids = [i for i in ids if i not in nh]
+    for k in range(0, len(ids), 200):
+        d = urllib.parse.urlencode({"db": "pubmed", "id": ",".join(ids[k:k + 200]), "retmode": "xml", "tool": TOOL}).encode()
+        parse(get(EU + "efetch.fcgi", d), nh, out)
+        print(NAME, k + 200, "of", len(ids), "kept", len(out), flush=True)
+    save(NAME, out)
 
 
 def fetch(NAME, QUERY, nh):
@@ -53,23 +88,9 @@ def fetch(NAME, QUERY, nh):
         for start in range(0, min(n, 9999), 200):
             d = urllib.parse.urlencode({"db": "pubmed", "WebEnv": we, "query_key": qk, "retstart": start, "retmax": 200,
                                         "retmode": "xml", "tool": TOOL}).encode()
-            root = ET.fromstring(get(EU + "efetch.fcgi", d))
-            for a in root.iter("PubmedArticle"):
-                pmid = a.findtext(".//PMID")
-                t = a.find(".//ArticleTitle")
-                title = "".join(t.itertext()) if t is not None else ""
-                abst = " ".join("".join(x.itertext()) for x in a.findall(".//Abstract/AbstractText"))
-                dt = a.find(".//PubMedPubDate[@PubStatus='entrez']")
-                if dt is None: dt = a.find(".//PubMedPubDate[@PubStatus='pubmed']")
-                date = "-".join((dt.findtext(k) or "01").zfill(2) for k in ("Year", "Month", "Day")) if dt is not None else ""
-                if pmid and abst and pmid not in nh and pmid not in out:
-                    out[pmid] = {"pmid": pmid, "title": title, "abstract": abst, "journal": a.findtext(".//Journal/Title") or "",
-                                 "entry_date": date, "sjr_quartile": None}
+            parse(get(EU + "efetch.fcgi", d), nh, out)
         if n: print(NAME, yr, "found", n, "kept so far", len(out), flush=True)
-    rows = sorted(out.values(), key=lambda x: x["entry_date"], reverse=True)
-    with gzip.open(os.path.join(ROOT, "data", NAME + "_corpus.jsonl.gz"), "wt", encoding="utf-8") as f:
-        for x in rows: f.write(json.dumps(x, ensure_ascii=False) + "\n")
-    print("saved", NAME, len(rows), flush=True)
+    save(NAME, out)
 
 
 if __name__ == "__main__":

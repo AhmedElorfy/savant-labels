@@ -20,6 +20,11 @@
    "name": "seer",
    "label": "SEER cancer registry",
    "query": "(\"Surveillance, Epidemiology, and End Results\"[tiab] OR \"Surveillance Epidemiology and End Results\"[tiab])"
+  },
+  {
+   "name": "im_backlog",
+   "label": "internal-medicine papers already collected by the private daily collector (PMIDs only; abstracts re-fetched from PubMed)",
+   "pmids_file": "data/im_backlog_pmids.txt"
   }
  ],
  "filters": "AND hasabstract AND english[la]"
