@@ -1,0 +1,1 @@
+{"time_utc": "2026-12-10T15:26:16+00:00", "corpus": 4537, "done_total": 3889, "this_run": 3889, "errors": 125, "error_codes": {"unparsable": 4, "retries_used_up": 121}, "stop_reason": "time budget for this run", "tokens_in": 6254131, "tokens_out": 12062589}
