@@ -1,2 +1,3 @@
 {"time_utc": "2026-12-10T03:53:10+00:00", "corpus": 11216, "done_total": 5784, "this_run": 5784, "errors": 119, "error_codes": {"retries_used_up": 118, "unparsable": 1}, "stop_reason": "time budget for this run", "tokens_in": 9299394, "tokens_out": 16739535}
 {"time_utc": "2026-12-10T09:25:31+00:00", "corpus": 11216, "done_total": 10854, "this_run": 5070, "errors": 121, "error_codes": {"retries_used_up": 119, "unparsable": 2}, "stop_reason": "time budget for this run", "tokens_in": 7864241, "tokens_out": 13484145}
+{"time_utc": "2026-12-10T09:50:00+00:00", "corpus": 11216, "done_total": 11208, "this_run": 354, "errors": 8, "error_codes": {"retries_used_up": 8}, "stop_reason": "queue empty", "tokens_in": 542355, "tokens_out": 919231}
