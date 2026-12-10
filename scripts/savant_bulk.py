@@ -314,7 +314,10 @@ def main():
     last_run(corpus=CORPUS, stop_reason=prog["stop_reason"], more_work=bool(more))
     if state["stop"].startswith("possible charge"):
         open(stopf, "w").write(state["stop"] + "\n")
-    telegram(f"Savant: انتهى هذا التشغيل. المجموع {prog['done_total']} من {prog['corpus']}. السبب: {prog['stop_reason']}")
+    nxt = ("التشغيل التالي يبدأ وحده." if more else "لا يوجد عمل آخر في الطابور: توقف النموذج.")
+    telegram(f"Savant: انتهى تشغيل واحد (مجموعة {CORPUS}).\n"
+             f"في هذه المجموعة: {prog['done_total']} من {prog['corpus']}.\n"
+             f"السبب: {prog['stop_reason']}\n{nxt}")
 
 
 def L_parse(r):
