@@ -52,11 +52,33 @@ SURVEY_EXTRA = """
 surveys_used: list every US national dataset analysed, using only: NHIS, BRFSS, MEPS, NHANES, CDC_WONDER, NAMCS_NHAMCS, NSDUH, NHATS, HRS, SEER, USRDS, All_of_Us, MCBS, NVSS, other_US_data; empty list if none."""
 
 
+MEASURE_SYSTEM = """You read the title and abstract of a published paper that uses US NHANES data. Do not judge quality.
+List every NHANES MEASUREMENT the paper analyses as an exposure, outcome, mediator or effect modifier: laboratory
+analytes (e.g. "serum ferritin", "urinary cadmium"), examination measures (e.g. "liver stiffness measured by
+transient elastography", "grip strength"), questionnaire items or scales (e.g. "PHQ-9", "self-reported hearing"),
+dietary or activity measures, and linked records (e.g. "linked mortality"). Do NOT list plain covariates such as age,
+sex, race, income, education, BMI used only for adjustment, or survey weights.
+Copy each measurement WORD FOR WORD as the shortest exact phrase from the title or abstract (never paraphrase, never
+invent). Put composite indices or ratios built from several measures (e.g. TyG, SII) in indices_text, also word for word.
+nhanes_cycles_text: the exact phrase stating the survey years, or "" if absent.
+Reply with JSON only."""
+MEASURE_SCHEMA = {"type": "json_schema", "json_schema": {"name": "nhanes_measures_v1", "strict": True, "schema": {
+    "type": "object", "additionalProperties": False,
+    "required": ["measures_text", "indices_text", "nhanes_cycles_text"],
+    "properties": {"measures_text": {"type": "array", "items": {"type": "string"}},
+                   "indices_text": {"type": "array", "items": {"type": "string"}},
+                   "nhanes_cycles_text": {"type": "string"}}}}}
+
+
 def system_for(corpus):
+    if corpus == "nhanes_measures":
+        return MEASURE_SYSTEM
     return (L.SYSTEM + EXTRA) if corpus == "nhanes" else (SURVEY_SYSTEM + EXTRA + SURVEY_EXTRA)
 
 
 def schema_for(corpus):
+    if corpus == "nhanes_measures":
+        return MEASURE_SCHEMA
     if corpus == "nhanes":
         return SCHEMA
     sc = json.loads(json.dumps(SCHEMA)); ss = sc["json_schema"]["schema"]
@@ -86,6 +108,13 @@ def verify(ans, abstract):
         v = ans.get(k) or ""
         if v and norm_ws(v) not in a:
             ans[k + "_not_verbatim"] = v; ans[k] = ""; bad += 1
+    for k in ("measures_text", "indices_text"):
+        if k in ans:
+            keep = [v for v in ans[k] or [] if norm_ws(v) and norm_ws(v) in a]
+            bad += len(ans[k] or []) - len(keep); ans[k] = keep
+    v = ans.get("nhanes_cycles_text")
+    if v and norm_ws(v) not in a:
+        ans["nhanes_cycles_text"] = ""; bad += 1
     for k in ("gap_sentences", "limitation_sentences", "future_sentences"):
         keep = []
         for v in ans.get(k) or []:
@@ -98,7 +127,7 @@ def verify(ans, abstract):
 
 def corpus():
     skip = set()
-    for f in glob.glob(os.path.join(ROOT, "data", "skip_*.txt")):
+    for f in (glob.glob(os.path.join(ROOT, "data", "skip_*.txt")) if CORPUS == "nhanes" else []):  # skip lists are NHANES-labelling only
         skip |= set(open(f).read().split())
     recheck = set(open(os.path.join(ROOT, "data", "recheck_pmids.txt")).read().split()) if CORPUS == "nhanes" else set()
     out = []
